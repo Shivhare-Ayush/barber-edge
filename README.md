@@ -1,32 +1,39 @@
-# React + TypeScript + Vite
+# Atelier & Blade — Boutique Barber Web App
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+High-conversion boutique barbershop web application built with **Vite + React 19 + TypeScript + Tailwind CSS v4** and **Cloudflare Pages Functions** (`/api/availability`, `/api/booking`, `/api/reviews`) for `$0/mo` serverless edge hosting on `*.pages.dev`.
 
-Currently, two official plugins are available:
+## Project Structure
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+- `src/` — React 19 frontend components, single-file theme/shop/feature configs (`src/config/`), and pointer-captured 2D Before/After slider.
+- `functions/api/` — Same-origin Cloudflare Pages Functions for Square Bookings availability, booking creation, and edge-cached reviews.
+- `public/images/` — Locked hero photography (`hero_wooden_razor_shears_locked.jpg`).
+- `docs/` — Full architecture specification, Codex tradeoff reviews, and **Astra on Codex frontend audit** (`docs/042-astra-codex-frontend-audit.md`) detailing pending UI/UX alignment fixes.
 
-## React Compiler
+## Local Development
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the Oxlint configuration
-
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `oxlint-tsgolint` and editing `.oxlintrc.json`:
-
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
+```bash
+npm install
+npm run dev
 ```
 
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+Open `http://localhost:5173`.
+
+## Production Build & Free Cloudflare Pages Deploy
+
+```bash
+npm run build
+npx wrangler login
+npx wrangler pages project create barber-edge --production-branch main
+npx wrangler pages deploy dist --project-name barber-edge
+```
+
+### Optional: Live Square Credentials
+
+```bash
+npx wrangler pages secret put SQUARE_ACCESS_TOKEN --project-name barber-edge
+npx wrangler pages secret put SQUARE_LOCATION_ID --project-name barber-edge
+```
+
+## Current Status & Pending Frontend Refinements
+
+See [docs/042-astra-codex-frontend-audit.md](docs/042-astra-codex-frontend-audit.md) for the prioritized UI/UX audit (floating frosted-pill navbar, centered hero composition, aligned timesheet matrix, and live Square availability wiring).
