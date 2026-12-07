@@ -1,5 +1,5 @@
-import React, { useState } from "react";
-import { Calendar, User, Clock, ChevronRight } from "lucide-react";
+import React, { useState, useMemo } from "react";
+import { Calendar, User, Clock } from "lucide-react";
 import { SHOP_CONFIG } from "../../config/shop.config";
 import type { ServiceItem, BarberMember } from "../../config/shop.config";
 import { formatShopDate, getDayPillDetails } from "../../lib/timezone";
@@ -11,92 +11,135 @@ interface SchedulerSectionProps {
   onSlotSelect: (barber: BarberMember, date: Date, timeSlot: string) => void;
 }
 
+interface TimeSlotCell {
+  time: string;
+  available: boolean;
+}
+
+const TIME_WINDOWS: Array<{ label: string; range: string; slots: string[] }> = [
+  { label: "Morning", range: "9:00 AM – 12:00 PM", slots: ["9:00 AM", "9:45 AM", "10:30 AM", "11:15 AM"] },
+  { label: "Afternoon", range: "12:00 PM – 4:00 PM", slots: ["12:00 PM", "12:45 PM", "1:30 PM", "2:15 PM"] },
+  { label: "Late Day", range: "3:00 PM – 7:00 PM", slots: ["3:00 PM", "3:45 PM", "4:30 PM", "5:15 PM"] },
+  { label: "Evening", range: "6:00 PM – 7:00 PM", slots: ["6:00 PM", "6:45 PM"] },
+];
+
+/**
+ * Deterministic preview availability per date + barber + service so
+ * Isaiah can see realistic booked/unavailable slots vs. open slots before Square is wired.
+ */
+function isSlotAvailablePreview(
+  dateKey: string,
+  barberId: string,
+  serviceId: string,
+  slot: string
+): boolean {
+  const seed = `${dateKey}-${barberId}-${serviceId}-${slot}`;
+  let hash = 0;
+  for (let i = 0; i < seed.length; i++) {
+    hash = (hash * 31 + seed.charCodeAt(i)) % 997;
+  }
+  if (barberId === "first_available") {
+    return hash % 5 !== 0; // ~80% open across all chairs
+  }
+  return hash % 3 !== 0; // ~67% open for a specific barber
+}
+
 export const SchedulerSection: React.FC<SchedulerSectionProps> = ({
   soundEnabled,
   selectedService,
   onSlotSelect,
 }) => {
-  const [selectedBarberId, setSelectedBarberId] = useState<string>("first_available");
-  const [selectedDateIndex, setSelectedDateIndex] = useState<number>(0);
+  const [selectedBarberId, setSelectedBarberId] = useState<string>(SHOP_CONFIG.barbers[0].id);
 
-  // Generate rolling 7 days starting from today
-  const rollingDays = Array.from({ length: 7 }, (_, i) => {
-    const d = new Date();
-    d.setDate(d.getDate() + i);
-    return d;
-  });
+  // Build 7-day rolling shop-timezone calendar
+  const rollingDays = useMemo(() => {
+    const days: Array<{ date: Date; key: string; dayName: string; dayNumber: string; isToday: boolean; isClosed: boolean }> = [];
+    const now = new Date();
+    for (let i = 0; i < 7; i++) {
+      const d = new Date(now.getTime() + i * 86400000);
+      const { dayName, dayNumber, isToday } = getDayPillDetails(d, SHOP_CONFIG.timeZone);
+      const key = new Intl.DateTimeFormat("en-CA", { timeZone: SHOP_CONFIG.timeZone }).format(d);
+      const isClosed = dayName.toLowerCase() === "mon";
+      days.push({ date: d, key, dayName, dayNumber, isToday, isClosed });
+    }
+    return days;
+  }, []);
 
-  const activeDate = rollingDays[selectedDateIndex];
-  const activeBarber =
-    SHOP_CONFIG.barbers.find((b) => b.id === selectedBarberId) || SHOP_CONFIG.barbers[0];
+  const firstOpenDay = rollingDays.find((d) => !d.isClosed)?.key || rollingDays[0].key;
+  const [selectedDateKey, setSelectedDateKey] = useState<string>(firstOpenDay);
+  const [selectedSlot, setSelectedSlot] = useState<string | null>(null);
 
-  // Grouped time slots
-  const morningSlots = ["9:00 AM", "9:45 AM", "10:30 AM", "11:15 AM"];
-  const afternoonSlots = ["12:00 PM", "12:45 PM", "1:30 PM", "2:15 PM", "3:00 PM", "3:45 PM"];
-  const eveningSlots = ["4:30 PM", "5:15 PM", "6:00 PM", "6:45 PM"];
+  const activeDay = rollingDays.find((d) => d.key === selectedDateKey) || rollingDays[0];
+  const activeBarber = SHOP_CONFIG.barbers.find((b) => b.id === selectedBarberId);
 
   const handleBarberChange = (id: string) => {
     if (soundEnabled) playTactileClick();
     setSelectedBarberId(id);
+    setSelectedSlot(null);
   };
 
-  const handleDateChange = (idx: number) => {
+  const handleDateChange = (key: string, isClosed: boolean) => {
+    if (isClosed) return;
     if (soundEnabled) playTactileClick();
-    setSelectedDateIndex(idx);
+    setSelectedDateKey(key);
+    setSelectedSlot(null);
   };
 
-  const handleTimeClick = (time: string) => {
+  const handleTimeClick = (cell: TimeSlotCell) => {
+    if (!cell.available || !activeBarber || activeDay.isClosed) return;
     if (soundEnabled) playTactileClick();
-    onSlotSelect(activeBarber, activeDate, time);
+    setSelectedSlot(cell.time);
+    onSlotSelect(activeBarber, activeDay.date, cell.time);
   };
 
   return (
-    <section id="booking" className="py-24 bg-[#121214] relative border-t border-zinc-800/80">
+    <section id="booking" className="py-24 bg-[var(--bg-primary)] relative border-t border-[var(--border-subtle)]">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         {/* Header */}
-        <div className="text-center max-w-2xl mx-auto mb-16 space-y-4">
-          <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-zinc-900 border border-amber-500/30 text-amber-300 text-xs tracking-widest uppercase">
-            <Calendar className="w-3.5 h-3.5" />
-            <span>Real-Time Availability</span>
-          </div>
-          <h2 className="font-serif text-3xl sm:text-4xl md:text-5xl font-bold text-zinc-100 tracking-tight">
+        <div className="text-center max-w-2xl mx-auto mb-14 space-y-4">
+          <h2 className="font-serif text-3xl sm:text-4xl md:text-5xl font-bold text-[var(--text-primary)] tracking-[-0.02em]">
             Select Your Chair
           </h2>
-          <p className="text-zinc-400 text-sm sm:text-base leading-relaxed">
-            Booking for <span className="text-amber-400 font-semibold">{selectedService.name}</span> (${selectedService.price} • {selectedService.durationMinutes} mins). Instant SMS confirmation.
+          <p className="text-[var(--text-muted)] text-sm sm:text-base leading-relaxed tabular-nums">
+            Booking{" "}
+            <span className="text-[var(--accent-gold)] font-semibold">{selectedService.name}</span>{" "}
+            (${selectedService.price} • {selectedService.durationMinutes} mins). Pay in chair — no card required.
           </p>
         </div>
 
         <div className="max-w-4xl mx-auto space-y-10">
-          {/* 1. Barber Selector Pills */}
+          {/* Step 1: Barber Selector */}
           <div className="space-y-4">
-            <label className="text-xs uppercase tracking-widest text-zinc-400 font-mono font-medium flex items-center gap-2">
-              <User className="w-4 h-4 text-amber-400" />
-              <span>Step 1: Choose Your Craftsman</span>
-            </label>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div className="text-xs uppercase tracking-widest text-[var(--text-muted)] font-medium flex items-center gap-2">
+              <User className="w-4 h-4 text-[var(--accent-gold)]" />
+              <span>1. Choose Your Craftsman</span>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4" role="radiogroup" aria-label="Choose craftsman">
               {SHOP_CONFIG.barbers.map((barber) => {
                 const isSelected = selectedBarberId === barber.id;
                 return (
                   <button
                     key={barber.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={isSelected}
                     onClick={() => handleBarberChange(barber.id)}
-                    className={`p-4 rounded-xl border text-left flex items-center gap-3.5 transition-all cursor-pointer ${
+                    className={`p-4 rounded-xl border text-left flex items-center gap-3.5 transition-colors cursor-pointer ${
                       isSelected
-                        ? "bg-zinc-900 border-amber-500/80 shadow-[0_0_20px_rgba(217,119,6,0.2)]"
-                        : "bg-zinc-900/50 border-zinc-800 hover:border-zinc-700 text-zinc-400"
+                        ? "bg-[var(--bg-surface)] border-[var(--accent-amber)]/80 shadow-[0_0_15px_rgba(217,119,6,0.15)]"
+                        : "bg-[var(--bg-surface)]/50 border-[var(--border-subtle)] hover:border-white/20 text-[var(--text-muted)]"
                     }`}
                   >
                     <img
                       src={barber.avatar}
                       alt={barber.name}
-                      className="w-12 h-12 rounded-full object-cover border border-amber-500/40 shrink-0"
+                      className="w-11 h-11 rounded-full object-cover border border-[var(--accent-amber)]/40 shrink-0"
                     />
                     <div className="min-w-0">
-                      <div className="font-serif font-bold text-sm text-zinc-100 truncate">
+                      <div className="font-serif font-bold text-sm text-[var(--text-primary)] truncate">
                         {barber.name}
                       </div>
-                      <div className="text-[11px] text-amber-400/90 font-mono truncate">
+                      <div className="text-[11px] text-[var(--accent-gold)] truncate">
                         {barber.title}
                       </div>
                     </div>
@@ -106,107 +149,116 @@ export const SchedulerSection: React.FC<SchedulerSectionProps> = ({
             </div>
           </div>
 
-          {/* 2. Clean 7-Day Rectangular Date Strip */}
+          {/* Step 2: §3.4 Rectangular Amber Date Strip */}
           <div className="space-y-4">
-            <div className="flex items-center justify-between">
-              <label className="text-xs uppercase tracking-widest text-zinc-400 font-mono font-medium flex items-center gap-2">
-                <Calendar className="w-4 h-4 text-amber-400" />
-                <span>Step 2: Select Date ({formatShopDate(activeDate)})</span>
-              </label>
+            <div className="text-xs uppercase tracking-widest text-[var(--text-muted)] font-medium flex items-center gap-2">
+              <Calendar className="w-4 h-4 text-[var(--accent-gold)]" />
+              <span>2. Select Date ({formatShopDate(activeDay.date, SHOP_CONFIG.timeZone)})</span>
             </div>
 
-            <div className="grid grid-cols-7 gap-2 sm:gap-3 overflow-x-auto pb-2">
-              {rollingDays.map((date, idx) => {
-                const { dayName, dayNumber, isToday } = getDayPillDetails(date);
-                const isSelected = selectedDateIndex === idx;
-
+            <div className="grid grid-cols-7 gap-2 sm:gap-3" role="radiogroup" aria-label="Select appointment date">
+              {rollingDays.map((day) => {
+                const isSelected = selectedDateKey === day.key && !day.isClosed;
                 return (
                   <button
-                    key={idx}
-                    onClick={() => handleDateChange(idx)}
-                    className={`flex flex-col items-center justify-center p-3 sm:p-4 rounded-xl border transition-all cursor-pointer ${
-                      isSelected
-                        ? "border-amber-500 bg-amber-500/10 text-white shadow-[0_0_18px_rgba(217,119,6,0.3)] ring-1 ring-amber-400"
-                        : "border-zinc-800/80 bg-zinc-900/40 text-zinc-400 hover:border-zinc-700 hover:text-zinc-200"
+                    key={day.key}
+                    type="button"
+                    role="radio"
+                    aria-checked={isSelected}
+                    disabled={day.isClosed}
+                    aria-label={`${day.dayName} ${day.dayNumber}${day.isClosed ? " Closed" : ""}`}
+                    onClick={() => handleDateChange(day.key, day.isClosed)}
+                    className={`flex flex-col items-center justify-center p-3 rounded-lg border transition-colors tabular-nums ${
+                      day.isClosed
+                        ? "border-[var(--border-subtle)] bg-[var(--bg-surface)]/25 text-zinc-600 cursor-not-allowed opacity-55"
+                        : isSelected
+                        ? "border-amber-500/80 bg-amber-500/10 text-white shadow-[0_0_15px_rgba(217,119,6,0.15)] cursor-pointer"
+                        : "border-zinc-800 bg-zinc-900/40 text-zinc-500 hover:border-zinc-700 hover:text-zinc-300 cursor-pointer"
                     }`}
                   >
-                    <span className="text-[11px] uppercase tracking-wider font-medium">
-                      {isToday ? "Today" : dayName}
+                    <span className="text-[10px] sm:text-[11px] uppercase tracking-wider font-medium">
+                      {day.isToday ? "Today" : day.dayName}
                     </span>
-                    <span className="font-serif text-lg sm:text-2xl font-bold mt-1 text-zinc-100">
-                      {dayNumber}
+                    <span className="font-serif text-lg sm:text-xl font-bold mt-0.5">
+                      {day.dayNumber}
                     </span>
+                    {day.isClosed && (
+                      <span className="text-[9px] uppercase tracking-wider mt-0.5">Closed</span>
+                    )}
                   </button>
                 );
               })}
             </div>
           </div>
 
-          {/* 3. Grouped Timesheet Matrix (Anti-Chip Fatigue) */}
-          <div className="space-y-6 pt-4 border-t border-zinc-800/80">
-            <label className="text-xs uppercase tracking-widest text-zinc-400 font-mono font-medium flex items-center gap-2">
-              <Clock className="w-4 h-4 text-amber-400" />
-              <span>Step 3: Select Arrival Window</span>
-            </label>
-
-            {/* Morning */}
-            <div className="space-y-2.5">
-              <div className="text-xs font-semibold text-zinc-400 uppercase tracking-wider flex items-center gap-2">
-                <span className="w-2 h-2 rounded-full bg-amber-500/60" />
-                <span>Morning (9:00 AM – 12:00 PM)</span>
+          {/* Step 3: Time-Aligned Matrix (Morning / Afternoon / Evening) */}
+          <div className="space-y-4 pt-6 border-t border-[var(--border-subtle)]">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="text-xs uppercase tracking-widest text-[var(--text-muted)] font-medium flex items-center gap-2">
+                <Clock className="w-4 h-4 text-[var(--accent-gold)]" />
+                <span>3. Select Arrival Window ({SHOP_CONFIG.timeZone.replace("_", " ")})</span>
               </div>
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                {morningSlots.map((slot) => (
-                  <button
-                    key={slot}
-                    onClick={() => handleTimeClick(slot)}
-                    className="p-3 rounded-lg border border-zinc-800 bg-zinc-900/60 hover:border-amber-500 hover:bg-amber-500/10 hover:text-amber-200 text-zinc-200 font-mono text-xs font-medium transition-all flex items-center justify-between cursor-pointer group"
-                  >
-                    <span>{slot}</span>
-                    <ChevronRight className="w-3.5 h-3.5 text-zinc-600 group-hover:text-amber-400 transition-colors" />
-                  </button>
-                ))}
+              <div className="flex items-center gap-4 text-[11px] text-[var(--text-muted)]">
+                <span className="flex items-center gap-1.5">
+                  <span className="w-2.5 h-2.5 rounded-sm border border-[var(--border-subtle)] bg-[var(--bg-surface)]" />
+                  Open
+                </span>
+                <span className="flex items-center gap-1.5">
+                  <span className="w-2.5 h-2.5 rounded-sm border border-zinc-800 bg-zinc-950 opacity-50" />
+                  Booked
+                </span>
               </div>
             </div>
 
-            {/* Afternoon */}
-            <div className="space-y-2.5">
-              <div className="text-xs font-semibold text-zinc-400 uppercase tracking-wider flex items-center gap-2">
-                <span className="w-2 h-2 rounded-full bg-amber-500" />
-                <span>Afternoon (12:00 PM – 4:00 PM)</span>
-              </div>
-              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-3">
-                {afternoonSlots.map((slot) => (
-                  <button
-                    key={slot}
-                    onClick={() => handleTimeClick(slot)}
-                    className="p-3 rounded-lg border border-zinc-800 bg-zinc-900/60 hover:border-amber-500 hover:bg-amber-500/10 hover:text-amber-200 text-zinc-200 font-mono text-xs font-medium transition-all flex items-center justify-between cursor-pointer group"
-                  >
-                    <span>{slot}</span>
-                    <ChevronRight className="w-3.5 h-3.5 text-zinc-600 group-hover:text-amber-400 transition-colors" />
-                  </button>
-                ))}
-              </div>
-            </div>
+            <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)]/60 divide-y divide-[var(--border-subtle)] overflow-hidden">
+              {TIME_WINDOWS.map((windowGroup) => (
+                <div
+                  key={windowGroup.label}
+                  className="p-4 sm:p-5 grid grid-cols-1 sm:grid-cols-12 gap-3 sm:gap-4 items-center"
+                >
+                  <div className="sm:col-span-3">
+                    <div className="text-xs font-semibold text-[var(--text-primary)] uppercase tracking-wider">
+                      {windowGroup.label}
+                    </div>
+                    <div className="text-[11px] text-[var(--text-muted)] tabular-nums">
+                      {windowGroup.range}
+                    </div>
+                  </div>
 
-            {/* Evening */}
-            <div className="space-y-2.5">
-              <div className="text-xs font-semibold text-zinc-400 uppercase tracking-wider flex items-center gap-2">
-                <span className="w-2 h-2 rounded-full bg-amber-600" />
-                <span>Evening (4:00 PM – 7:00 PM)</span>
-              </div>
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                {eveningSlots.map((slot) => (
-                  <button
-                    key={slot}
-                    onClick={() => handleTimeClick(slot)}
-                    className="p-3 rounded-lg border border-zinc-800 bg-zinc-900/60 hover:border-amber-500 hover:bg-amber-500/10 hover:text-amber-200 text-zinc-200 font-mono text-xs font-medium transition-all flex items-center justify-between cursor-pointer group"
-                  >
-                    <span>{slot}</span>
-                    <ChevronRight className="w-3.5 h-3.5 text-zinc-600 group-hover:text-amber-400 transition-colors" />
-                  </button>
-                ))}
-              </div>
+                  <div className="sm:col-span-9 grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                    {windowGroup.slots.map((slot) => {
+                      const available =
+                        !activeDay.isClosed &&
+                        isSlotAvailablePreview(
+                          activeDay.key,
+                          selectedBarberId,
+                          selectedService.id,
+                          slot
+                        );
+                      const isSlotSelected = selectedSlot === slot;
+
+                      return (
+                        <button
+                          key={slot}
+                          type="button"
+                          disabled={!available}
+                          aria-pressed={isSlotSelected}
+                          onClick={() => handleTimeClick({ time: slot, available })}
+                          className={`py-2.5 px-3 rounded-lg border text-xs font-medium tabular-nums transition-colors ${
+                            !available
+                              ? "border-zinc-800/60 bg-zinc-950/50 text-zinc-600 line-through cursor-not-allowed"
+                              : isSlotSelected
+                              ? "border-[var(--accent-gold)] bg-[var(--accent-amber)]/20 text-[var(--text-primary)] cursor-pointer"
+                              : "border-[var(--border-subtle)] bg-[var(--bg-primary)]/70 text-[var(--text-primary)] hover:border-amber-400 hover:text-amber-300 cursor-pointer"
+                          }`}
+                        >
+                          {slot}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              ))}
             </div>
           </div>
         </div>

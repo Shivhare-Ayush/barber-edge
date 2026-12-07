@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import { X, CheckCircle, Calendar, Clock, User, ShieldCheck, Download } from "lucide-react";
 import confetti from "canvas-confetti";
 import type { ServiceItem, BarberMember } from "../../config/shop.config";
@@ -28,37 +28,66 @@ export const BookingDrawer: React.FC<BookingDrawerProps> = ({
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isConfirmed, setIsConfirmed] = useState(false);
+
+  // Reset confirmation state whenever a new slot/date/service is opened
+  useEffect(() => {
+    if (isOpen) {
+      setIsConfirmed(false);
+      setErrorMsg(null);
+    }
+  }, [isOpen, timeSlot, date, service.id, barber.id]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [isOpen, onClose]);
 
   if (!isOpen) return null;
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!name || !phone) return;
+    const trimmedName = name.trim();
+    const digits = phone.replace(/\D/g, "");
 
+    if (trimmedName.length < 2) {
+      setErrorMsg("Please enter your full name so your barber knows who to expect.");
+      return;
+    }
+    if (digits.length < 10) {
+      setErrorMsg("Please enter a valid 10-digit mobile number for SMS confirmation.");
+      return;
+    }
+
+    setErrorMsg(null);
     setIsSubmitting(true);
     if (soundEnabled) playTactileClick();
 
-    // Fast optimistic confirmation
     setTimeout(() => {
       setIsSubmitting(false);
       setIsConfirmed(true);
       if (soundEnabled) playConfirmationSnip();
 
-      // Confetti burst
-      confetti({
-        particleCount: 80,
-        spread: 60,
-        origin: { y: 0.6 },
-        colors: ["#f59e0b", "#d97706", "#ffffff"],
-      });
-    }, 600);
+      if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        confetti({
+          particleCount: 70,
+          spread: 55,
+          origin: { y: 0.6 },
+          colors: ["#f59e0b", "#d97706", "#ffffff"],
+        });
+      }
+    }, 500);
   };
 
   const downloadIcs = () => {
-    const title = `${service.name} @ ATELIER & BLADE`;
-    const description = `Appointment with ${barber.name} at ATELIER & BLADE (${SHOP_CONFIG.address}). Total: $${service.price} (Pay in chair).`;
+    const title = `${service.name} @ ${SHOP_CONFIG.name}`;
+    const description = `Appointment with ${barber.name} at ${SHOP_CONFIG.name} (${SHOP_CONFIG.address}). Total: $${service.price} (Pay in chair).`;
     const icsContent = `BEGIN:VCALENDAR
 VERSION:2.0
 PRODID:-//Atelier & Blade//Barber Booking//EN
@@ -78,163 +107,169 @@ END:VCALENDAR`;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+    URL.revokeObjectURL(url);
   };
 
   return (
     <div
+      role="dialog"
+      aria-modal="true"
+      aria-label={isConfirmed ? "Appointment Confirmed" : "Confirm Your Chair"}
       onClick={onClose}
       className="fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-lg rounded-t-3xl sm:rounded-2xl bg-zinc-950 border border-zinc-800 shadow-2xl p-6 sm:p-8 space-y-6 max-h-[90vh] overflow-y-auto"
+        className="w-full max-w-lg rounded-t-3xl sm:rounded-2xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] shadow-[0_24px_60px_rgba(0,0,0,0.9)] p-6 sm:p-8 space-y-6 max-h-[90vh] overflow-y-auto"
       >
-        {/* Header */}
-        <div className="flex items-center justify-between pb-4 border-b border-zinc-800/80">
+        <div className="flex items-center justify-between pb-4 border-b border-[var(--border-subtle)]">
           <div>
-            <span className="text-[10px] uppercase tracking-widest text-amber-400 font-mono font-medium">
-              Frictionless Checkout
-            </span>
-            <h3 className="font-serif text-2xl font-bold text-zinc-100">
+            <h3 className="font-serif text-2xl font-bold text-[var(--text-primary)]">
               {isConfirmed ? "Appointment Locked" : "Confirm Your Chair"}
             </h3>
           </div>
           <button
+            type="button"
+            aria-label="Close booking drawer"
             onClick={onClose}
-            className="w-8 h-8 rounded-full bg-zinc-900 border border-zinc-700 flex items-center justify-center text-zinc-400 hover:text-white transition-colors"
+            className="w-8 h-8 rounded-full bg-[var(--bg-primary)] border border-[var(--border-subtle)] flex items-center justify-center text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        {/* Confirmed State */}
         {isConfirmed ? (
           <div className="space-y-6 py-4 text-center">
-            <div className="w-16 h-16 rounded-full bg-amber-500/10 border-2 border-amber-400 flex items-center justify-center mx-auto text-amber-400 shadow-[0_0_25px_rgba(217,119,6,0.4)]">
+            <div className="w-16 h-16 rounded-full bg-[var(--accent-amber)]/15 border-2 border-[var(--accent-gold)] flex items-center justify-center mx-auto text-[var(--accent-gold)]">
               <CheckCircle className="w-8 h-8" />
             </div>
 
             <div className="space-y-2">
-              <h4 className="font-serif text-2xl font-bold text-zinc-100">
-                You're in the Chair, {name}
+              <h4 className="font-serif text-2xl font-bold text-[var(--text-primary)]">
+                You're in the Chair, {name.trim()}
               </h4>
-              <p className="text-xs text-zinc-400 max-w-sm mx-auto leading-relaxed">
-                An instant SMS confirmation has been dispatched to <span className="text-zinc-200 font-mono">{phone}</span>. No prepayment charged—pay in the chair.
+              <p className="text-xs text-[var(--text-muted)] max-w-sm mx-auto leading-relaxed">
+                Preview confirmation for <span className="text-[var(--text-primary)] tabular-nums">{phone}</span>. Live SMS notifications activate once Square is connected.
               </p>
             </div>
 
-            {/* Receipt Summary Card */}
-            <div className="p-4 rounded-xl bg-zinc-900/80 border border-zinc-800 text-left space-y-2 text-xs">
-              <div className="flex justify-between text-zinc-300">
-                <span className="text-zinc-500">Service:</span>
-                <span className="font-semibold text-zinc-100">{service.name} (${service.price})</span>
+            <div className="p-4 rounded-xl bg-[var(--bg-primary)] border border-[var(--border-subtle)] text-left space-y-2 text-xs tabular-nums">
+              <div className="flex justify-between">
+                <span className="text-[var(--text-muted)]">Service:</span>
+                <span className="font-semibold text-[var(--text-primary)]">{service.name} (${service.price})</span>
               </div>
-              <div className="flex justify-between text-zinc-300">
-                <span className="text-zinc-500">Craftsman:</span>
-                <span className="font-semibold text-zinc-100">{barber.name}</span>
+              <div className="flex justify-between">
+                <span className="text-[var(--text-muted)]">Craftsman:</span>
+                <span className="font-semibold text-[var(--text-primary)]">{barber.name}</span>
               </div>
-              <div className="flex justify-between text-zinc-300">
-                <span className="text-zinc-500">Time:</span>
-                <span className="font-semibold text-amber-400 font-mono">
-                  {formatShopDate(date)} @ {timeSlot}
+              <div className="flex justify-between">
+                <span className="text-[var(--text-muted)]">Time:</span>
+                <span className="font-semibold text-[var(--accent-gold)]">
+                  {formatShopDate(date, SHOP_CONFIG.timeZone)} @ {timeSlot}
                 </span>
               </div>
-              <div className="flex justify-between text-zinc-300 pt-2 border-t border-zinc-800">
-                <span className="text-zinc-500">Payment:</span>
+              <div className="flex justify-between pt-2 border-t border-[var(--border-subtle)]">
+                <span className="text-[var(--text-muted)]">Payment:</span>
                 <span className="text-emerald-400 font-medium">Pay in Chair (Card / Cash / Apple Pay)</span>
               </div>
             </div>
 
-            {/* Calendar & Dismiss Buttons */}
             <div className="space-y-3 pt-2">
               <button
+                type="button"
                 onClick={downloadIcs}
-                className="w-full py-3.5 px-4 rounded-xl border border-amber-500/50 bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 font-bold text-xs uppercase tracking-widest flex items-center justify-center gap-2 transition-all cursor-pointer"
+                className="w-full py-3.5 px-4 rounded-xl border border-[var(--accent-amber)]/50 bg-[var(--accent-amber)]/10 hover:bg-[var(--accent-amber)]/20 text-[var(--accent-gold)] font-bold text-xs uppercase tracking-widest flex items-center justify-center gap-2 transition-colors cursor-pointer"
               >
                 <Download className="w-4 h-4" />
                 <span>Add to Apple / Google Calendar</span>
               </button>
 
               <button
+                type="button"
                 onClick={onClose}
-                className="w-full py-3 px-4 rounded-xl bg-zinc-900 hover:bg-zinc-800 text-zinc-400 text-xs uppercase tracking-widest transition-all cursor-pointer"
+                className="w-full py-3 px-4 rounded-xl bg-[var(--bg-card)] hover:bg-white/10 text-[var(--text-muted)] text-xs uppercase tracking-widest transition-colors cursor-pointer"
               >
                 Close & Return
               </button>
             </div>
           </div>
         ) : (
-          /* Form Input State */
-          <form onSubmit={handleSubmit} className="space-y-5">
-            {/* Appointment Preview Pill */}
-            <div className="p-3.5 rounded-xl bg-zinc-900/90 border border-zinc-800 space-y-1.5 text-xs">
-              <div className="flex items-center justify-between text-zinc-200">
-                <span className="font-serif font-bold text-sm text-zinc-100">{service.name}</span>
-                <span className="font-mono text-amber-400 font-bold">${service.price}</span>
+          <form onSubmit={handleSubmit} noValidate className="space-y-5">
+            <div className="p-3.5 rounded-xl bg-[var(--bg-primary)] border border-[var(--border-subtle)] space-y-1.5 text-xs tabular-nums">
+              <div className="flex items-center justify-between">
+                <span className="font-serif font-bold text-sm text-[var(--text-primary)]">{service.name}</span>
+                <span className="text-[var(--accent-gold)] font-bold">${service.price}</span>
               </div>
-              <div className="flex flex-wrap items-center gap-3 text-zinc-400 text-[11px]">
+              <div className="flex flex-wrap items-center gap-3 text-[var(--text-muted)] text-[11px]">
                 <span className="flex items-center gap-1">
-                  <User className="w-3 h-3 text-zinc-500" />
+                  <User className="w-3 h-3" />
                   {barber.name}
                 </span>
                 <span>•</span>
                 <span className="flex items-center gap-1">
-                  <Calendar className="w-3 h-3 text-zinc-500" />
-                  {formatShopDate(date)}
+                  <Calendar className="w-3 h-3" />
+                  {formatShopDate(date, SHOP_CONFIG.timeZone)}
                 </span>
                 <span>•</span>
-                <span className="flex items-center gap-1 text-amber-400/90 font-mono">
-                  <Clock className="w-3 h-3 text-zinc-500" />
+                <span className="flex items-center gap-1 text-[var(--accent-gold)]">
+                  <Clock className="w-3 h-3" />
                   {timeSlot}
                 </span>
               </div>
             </div>
 
-            {/* Inputs */}
+            {errorMsg && (
+              <div role="alert" className="p-3 rounded-xl bg-red-950/50 border border-red-500/40 text-red-200 text-xs">
+                {errorMsg}
+              </div>
+            )}
+
             <div className="space-y-3">
               <div>
-                <label className="block text-xs uppercase tracking-wider text-zinc-400 mb-1 font-mono">
+                <label htmlFor="booking-name" className="block text-xs uppercase tracking-wider text-[var(--text-muted)] mb-1">
                   Full Name *
                 </label>
                 <input
+                  id="booking-name"
                   type="text"
                   required
                   placeholder="e.g. Julian Hayes"
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  className="w-full px-4 py-3 rounded-xl bg-zinc-900 border border-zinc-800 text-zinc-100 placeholder-zinc-600 focus:outline-none focus:border-amber-500 transition-colors text-sm"
+                  className="w-full px-4 py-3 rounded-xl bg-[var(--bg-primary)] border border-[var(--border-subtle)] text-[var(--text-primary)] placeholder-zinc-500 focus:outline-none focus:border-[var(--accent-gold)] transition-colors text-sm"
                 />
               </div>
 
               <div>
-                <label className="block text-xs uppercase tracking-wider text-zinc-400 mb-1 font-mono">
+                <label htmlFor="booking-phone" className="block text-xs uppercase tracking-wider text-[var(--text-muted)] mb-1">
                   Mobile Number (For SMS Confirmation) *
                 </label>
                 <input
+                  id="booking-phone"
                   type="tel"
                   required
                   placeholder="e.g. (214) 555-0142"
                   value={phone}
                   onChange={(e) => setPhone(e.target.value)}
-                  className="w-full px-4 py-3 rounded-xl bg-zinc-900 border border-zinc-800 text-zinc-100 placeholder-zinc-600 focus:outline-none focus:border-amber-500 transition-colors text-sm font-mono"
+                  className="w-full px-4 py-3 rounded-xl bg-[var(--bg-primary)] border border-[var(--border-subtle)] text-[var(--text-primary)] placeholder-zinc-500 focus:outline-none focus:border-[var(--accent-gold)] transition-colors text-sm tabular-nums"
                 />
               </div>
 
               <div>
-                <label className="block text-xs uppercase tracking-wider text-zinc-400 mb-1 font-mono">
+                <label htmlFor="booking-email" className="block text-xs uppercase tracking-wider text-[var(--text-muted)] mb-1">
                   Email (Optional for Calendar Invite)
                 </label>
                 <input
+                  id="booking-email"
                   type="email"
                   placeholder="e.g. julian@example.com"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  className="w-full px-4 py-3 rounded-xl bg-zinc-900 border border-zinc-800 text-zinc-100 placeholder-zinc-600 focus:outline-none focus:border-amber-500 transition-colors text-sm"
+                  className="w-full px-4 py-3 rounded-xl bg-[var(--bg-primary)] border border-[var(--border-subtle)] text-[var(--text-primary)] placeholder-zinc-500 focus:outline-none focus:border-[var(--accent-gold)] transition-colors text-sm"
                 />
               </div>
             </div>
 
-            {/* Pay in Chair Notice */}
             <div className="flex items-start gap-2.5 p-3 rounded-xl bg-emerald-950/20 border border-emerald-500/20 text-emerald-300 text-xs">
               <ShieldCheck className="w-4 h-4 shrink-0 text-emerald-400 mt-0.5" />
               <div className="leading-relaxed text-[11px]">
@@ -242,11 +277,10 @@ END:VCALENDAR`;
               </div>
             </div>
 
-            {/* Confirm Submit */}
             <button
               type="submit"
-              disabled={isSubmitting || !name || !phone}
-              className="btn-gold w-full py-4 rounded-xl text-zinc-950 font-bold text-xs uppercase tracking-[0.2em] flex items-center justify-center gap-2 transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed shadow-[0_4px_25px_rgba(217,119,6,0.35)]"
+              disabled={isSubmitting}
+              className="btn-gold w-full py-4 rounded-xl font-bold text-xs uppercase tracking-[0.2em] flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
             >
               {isSubmitting ? "Locking Your Chair..." : `Confirm Booking ($${service.price} • Pay in Chair)`}
             </button>

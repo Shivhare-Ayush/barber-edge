@@ -47,7 +47,7 @@ export const Navbar: React.FC<NavbarProps> = ({ soundEnabled, onToggleSound }) =
     <header className="fixed top-4 sm:top-5 inset-x-0 z-50 flex flex-col items-center px-4 pointer-events-none">
       {/* Centered Floating Frosted-Glass Pill */}
       <div
-        className={`pointer-events-auto flex items-center justify-between gap-3 sm:gap-6 rounded-full border transition-all duration-300 backdrop-blur-xl px-3.5 sm:px-5 py-2 max-w-full ${
+        className={`pointer-events-auto flex items-center justify-between gap-2 sm:gap-5 rounded-full border transition-all duration-300 backdrop-blur-xl px-3 sm:px-5 py-2 max-w-full ${
           scrolled
             ? "bg-[var(--bg-surface)]/85 border-white/15 shadow-[0_18px_40px_-12px_rgba(0,0,0,0.85)]"
             : "bg-[var(--bg-surface)]/65 border-white/10 shadow-[0_12px_32px_-10px_rgba(0,0,0,0.65)]"
@@ -62,13 +62,13 @@ export const Navbar: React.FC<NavbarProps> = ({ soundEnabled, onToggleSound }) =
             setMobileMenuOpen(false);
             window.scrollTo({ top: 0, behavior: "smooth" });
           }}
-          className="flex items-center gap-2.5 group shrink-0"
+          className="flex items-center gap-2 group shrink-0"
           aria-label={`${SHOP_CONFIG.name} Home`}
         >
           <span className="w-7 h-7 rounded-full border border-[var(--accent-amber)]/50 bg-[var(--bg-primary)] flex items-center justify-center text-[var(--accent-gold)] group-hover:border-[var(--accent-gold)] transition-colors">
             <Scissors className="w-3.5 h-3.5" />
           </span>
-          <span className="font-display font-bold tracking-[0.18em] text-xs sm:text-sm text-[var(--text-primary)] whitespace-nowrap">
+          <span className="font-display font-bold tracking-[0.12em] sm:tracking-[0.18em] text-[11px] sm:text-sm text-[var(--text-primary)] whitespace-nowrap">
             {SHOP_CONFIG.name}
           </span>
         </a>

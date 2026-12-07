@@ -90,8 +90,8 @@ export const HeroPortal: React.FC<HeroPortalProps> = ({ soundEnabled, onBookClic
         >
           <div className="relative rounded-2xl overflow-hidden shadow-[0_28px_60px_-16px_rgba(0,0,0,0.85)] bg-[var(--bg-surface)]">
             <img
-              src="/images/hero_wooden_razor_shears_locked.jpg"
-              alt="Open straight razor with warm polished wooden handle crossed over vintage stainless steel barber shears"
+              src="/images/hero_razor_shears_studio.jpg"
+              alt="Open straight razor with warm polished olivewood handle beside vintage stainless steel barber shears on dark slate"
               className="w-full h-auto max-h-[42vh] object-contain mx-auto block brightness-95 contrast-105"
               loading="eager"
             />
