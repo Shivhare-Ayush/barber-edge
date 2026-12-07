@@ -15,11 +15,45 @@
     --font-sans: 'Plus Jakarta Sans', system-ui, sans-serif;
   }
 
+  html {
+    background-color: var(--bg-primary);
+    color: var(--text-primary);
+    color-scheme: dark;
+  }
+
   body {
     background-color: var(--bg-primary);
     color: var(--text-primary);
     font-family: var(--font-sans);
     overflow-x: hidden;
+  }
+
+  ::selection {
+    background-color: rgba(217, 119, 6, 0.28);
+    color: var(--text-primary);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--accent-gold);
+    outline-offset: 2px;
+  }
+
+  ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+
+  ::-webkit-scrollbar-track {
+    background: var(--bg-primary);
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background: var(--border-subtle);
+    border-radius: 9999px;
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    background: var(--accent-amber);
   }
 }
 
@@ -35,26 +69,16 @@
   font-family: var(--font-sans);
 }
 
-.bg-noise {
-  background-image: radial-gradient(rgba(217, 119, 6, 0.05) 1px, transparent 0);
-  background-size: 28px 28px;
-}
-
-.text-gold-gradient {
-  background: linear-gradient(135deg, #fef3c7 0%, #f59e0b 50%, #d97706 100%);
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-}
-
 .btn-gold {
-  background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%);
-  box-shadow: 0 4px 20px rgba(217, 119, 6, 0.28);
-  transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+  background: linear-gradient(135deg, var(--accent-gold) 0%, var(--accent-amber) 100%);
+  color: #09090b;
+  box-shadow: 0 10px 26px -6px rgba(217, 119, 6, 0.38);
+  transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.22s cubic-bezier(0.16, 1, 0.3, 1), filter 0.22s ease;
 }
 
 .btn-gold:hover {
-  background: linear-gradient(135deg, #fbbf24 0%, #b45309 100%);
-  box-shadow: 0 6px 28px rgba(217, 119, 6, 0.42);
+  filter: brightness(1.06);
+  box-shadow: 0 14px 32px -6px rgba(245, 158, 11, 0.48);
   transform: translateY(-1px);
 }
 

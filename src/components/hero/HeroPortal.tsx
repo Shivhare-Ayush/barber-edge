@@ -1,5 +1,7 @@
-import React, { useState, useRef, useEffect } from "react";
-import { Star, ShieldCheck, ChevronDown, Sparkles } from "lucide-react";
+import React, { useRef, useEffect } from "react";
+import { Star, ShieldCheck, ChevronDown } from "lucide-react";
+import { SHOP_CONFIG } from "../../config/shop.config";
+import { REVIEWS_CONFIG } from "../../config/reviews.config";
 import { playTactileClick } from "../../lib/sound";
 
 interface HeroPortalProps {
@@ -8,34 +10,57 @@ interface HeroPortalProps {
 }
 
 export const HeroPortal: React.FC<HeroPortalProps> = ({ soundEnabled, onBookClick }) => {
-  const containerRef = useRef<HTMLDivElement>(null);
-  const [mousePos, setMousePos] = useState({ x: 0, y: 0 });
-  const [isHovering, setIsHovering] = useState(false);
+  const sectionRef = useRef<HTMLElement>(null);
+  const stageRef = useRef<HTMLDivElement>(null);
 
-  // Smooth mouse parallax interpolation
   useEffect(() => {
-    const handleMouseMove = (e: MouseEvent) => {
-      if (!containerRef.current) return;
-      const rect = containerRef.current.getBoundingClientRect();
-      const x = (e.clientX - rect.left) / rect.width - 0.5;
-      const y = (e.clientY - rect.top) / rect.height - 0.5;
-      setMousePos({ x, y });
+    const section = sectionRef.current;
+    const stage = stageRef.current;
+    if (!section || !stage) return;
+
+    const prefersReducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (prefersReducedMotion) return;
+
+    let targetX = 0;
+    let targetY = 0;
+    let currentX = 0;
+    let currentY = 0;
+    let rafId = 0;
+
+    const handlePointerMove = (e: PointerEvent) => {
+      if (e.pointerType !== "mouse") return;
+      const rect = section.getBoundingClientRect();
+      targetX = (e.clientX - rect.left) / rect.width - 0.5;
+      targetY = (e.clientY - rect.top) / rect.height - 0.5;
     };
 
-    const container = containerRef.current;
-    if (container) {
-      container.addEventListener("mousemove", handleMouseMove);
-      container.addEventListener("mouseenter", () => setIsHovering(true));
-      container.addEventListener("mouseleave", () => {
-        setIsHovering(false);
-        setMousePos({ x: 0, y: 0 });
-      });
-    }
+    const handlePointerLeave = () => {
+      targetX = 0;
+      targetY = 0;
+    };
+
+    const animate = () => {
+      // Smooth inertia damping (lerp: 0.05)
+      currentX += (targetX - currentX) * 0.05;
+      currentY += (targetY - currentY) * 0.05;
+
+      const rotateX = currentY * -8;
+      const rotateY = currentX * 10;
+      const translateX = currentX * 14;
+      const translateY = currentY * 10;
+
+      stage.style.transform = `perspective(1100px) rotateX(${rotateX.toFixed(3)}deg) rotateY(${rotateY.toFixed(3)}deg) translate3d(${translateX.toFixed(2)}px, ${translateY.toFixed(2)}px, 0)`;
+      rafId = window.requestAnimationFrame(animate);
+    };
+
+    section.addEventListener("pointermove", handlePointerMove);
+    section.addEventListener("pointerleave", handlePointerLeave);
+    rafId = window.requestAnimationFrame(animate);
 
     return () => {
-      if (container) {
-        container.removeEventListener("mousemove", handleMouseMove);
-      }
+      section.removeEventListener("pointermove", handlePointerMove);
+      section.removeEventListener("pointerleave", handlePointerLeave);
+      window.cancelAnimationFrame(rafId);
     };
   }, []);
 
@@ -44,119 +69,100 @@ export const HeroPortal: React.FC<HeroPortalProps> = ({ soundEnabled, onBookClic
     onBookClick();
   };
 
-  // Parallax transform calculation
-  const rotateX = isHovering ? mousePos.y * -12 : 0;
-  const rotateY = isHovering ? mousePos.x * 16 : 0;
-  const translateX = isHovering ? mousePos.x * 20 : 0;
-  const translateY = isHovering ? mousePos.y * 14 : 0;
-
   return (
     <section
-      ref={containerRef}
-      className="relative min-h-screen pt-28 pb-16 flex items-center justify-center overflow-hidden bg-[#121214] bg-noise"
+      id="top"
+      ref={sectionRef}
+      className="relative min-h-screen pt-24 pb-16 flex flex-col items-center justify-center overflow-hidden bg-[var(--bg-primary)]"
     >
-      {/* Ambient warm amber background glow */}
-      <div className="absolute top-1/4 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[600px] h-[600px] bg-amber-600/10 rounded-full blur-[140px] pointer-events-none" />
-      <div className="absolute bottom-10 right-10 w-[400px] h-[400px] bg-amber-500/5 rounded-full blur-[120px] pointer-events-none" />
+      {/* Ambient Speakeasy Studio Rim Glow */}
+      <div
+        aria-hidden="true"
+        className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[560px] h-[420px] rounded-full blur-[130px] pointer-events-none opacity-25"
+        style={{ backgroundColor: "var(--accent-amber)" }}
+      />
 
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10 w-full">
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-8 items-center">
-          {/* Left Text / Editorial Intro */}
-          <div className="lg:col-span-6 flex flex-col items-start text-left space-y-6">
-            {/* Prestige Badge */}
-            <div className="inline-flex items-center gap-2.5 px-4 py-1.5 rounded-full bg-zinc-900/90 border border-amber-500/30 text-xs tracking-wider text-amber-300 shadow-[0_0_15px_rgba(217,119,6,0.15)]">
-              <Sparkles className="w-3.5 h-3.5 text-amber-400" />
-              <span className="font-medium uppercase tracking-[0.18em]">Speakeasy Atelier • Dallas, TX</span>
+      <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10 w-full flex flex-col items-center text-center">
+        {/* Center-Stage Locked 1-to-1 Hero Visual */}
+        <div
+          ref={stageRef}
+          className="relative w-full max-w-[540px] mb-8 will-change-transform"
+        >
+          <div className="relative rounded-2xl overflow-hidden shadow-[0_28px_60px_-16px_rgba(0,0,0,0.85)] bg-[var(--bg-surface)]">
+            <img
+              src="/images/hero_wooden_razor_shears_locked.jpg"
+              alt="Open straight razor with warm polished wooden handle crossed over vintage stainless steel barber shears"
+              className="w-full h-auto max-h-[42vh] object-contain mx-auto block brightness-95 contrast-105"
+              loading="eager"
+            />
+            <div
+              aria-hidden="true"
+              className="absolute inset-0 bg-gradient-to-t from-[var(--bg-primary)]/70 via-transparent to-transparent pointer-events-none"
+            />
+          </div>
+        </div>
+
+        {/* Centered Editorial Headline */}
+        <h1 className="font-serif text-4xl sm:text-5xl md:text-6xl font-bold tracking-[-0.02em] text-[var(--text-primary)] leading-[1.08] max-w-4xl">
+          PRECISION CRAFT{" "}
+          <span style={{ color: "var(--accent-gold)" }} aria-hidden="true">
+            •
+          </span>{" "}
+          <span className="font-display tracking-[0.06em]">STREET LUXE</span>
+        </h1>
+
+        {/* Concise Supporting Copy */}
+        <p className="mt-5 text-[var(--text-muted)] text-base sm:text-lg max-w-[58ch] leading-relaxed font-light">
+          {SHOP_CONFIG.description}
+        </p>
+
+        {/* Primary & Secondary Actions */}
+        <div className="mt-8 flex flex-col sm:flex-row items-center justify-center gap-4 w-full sm:w-auto">
+          <button
+            type="button"
+            onClick={handleCta}
+            className="btn-gold w-full sm:w-auto px-8 py-4 rounded-full font-bold text-xs uppercase tracking-[0.22em] cursor-pointer"
+          >
+            BOOK YOUR EXPERIENCE
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              if (soundEnabled) playTactileClick();
+              document.getElementById("craft")?.scrollIntoView({ behavior: "smooth" });
+            }}
+            className="w-full sm:w-auto px-7 py-4 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)]/70 hover:border-[var(--accent-amber)]/60 text-[var(--text-primary)] font-medium text-xs uppercase tracking-[0.18em] transition-colors flex items-center justify-center gap-2 cursor-pointer"
+          >
+            <span>Explore The Craft</span>
+            <ChevronDown className="w-3.5 h-3.5 text-[var(--text-muted)]" />
+          </button>
+        </div>
+
+        {/* Restrained Trust & Hours Metadata */}
+        <div className="mt-10 pt-6 border-t border-[var(--border-subtle)] flex flex-wrap items-center justify-center gap-x-8 gap-y-3 text-xs text-[var(--text-muted)]">
+          <div className="flex items-center gap-1.5">
+            <div className="flex" aria-label={`${REVIEWS_CONFIG.aggregateRating} out of 5 stars`}>
+              {[...Array(5)].map((_, i) => (
+                <Star
+                  key={i}
+                  className="w-3.5 h-3.5 fill-[var(--accent-gold)] text-[var(--accent-gold)]"
+                />
+              ))}
             </div>
-
-            {/* Locked Headline */}
-            <h1 className="font-serif text-4xl sm:text-5xl md:text-6xl font-bold tracking-tight text-zinc-100 leading-[1.08]">
-              PRECISION CRAFT <br />
-              <span className="text-gold-gradient font-display tracking-wider">
-                • STREET LUXE
-              </span>
-            </h1>
-
-            {/* Editorial Subheading */}
-            <p className="text-zinc-400 text-base sm:text-lg max-w-xl leading-relaxed font-light">
-              A sophisticated editorial barber experience, combining classic scissor craft with contemporary fade mastery. Zero SaaS friction, pure bespoke grooming.
-            </p>
-
-            {/* Social Proof Mini-Row */}
-            <div className="flex flex-wrap items-center gap-6 py-2 border-y border-zinc-800/80 w-full max-w-lg">
-              <div className="flex items-center gap-1.5 text-amber-400">
-                <div className="flex">
-                  {[...Array(5)].map((_, i) => (
-                    <Star key={i} className="w-4 h-4 fill-amber-400 text-amber-400" />
-                  ))}
-                </div>
-                <span className="font-semibold text-sm text-zinc-200 ml-1">5.0</span>
-                <span className="text-xs text-zinc-500">(180+ Reviews)</span>
-              </div>
-              <div className="flex items-center gap-2 text-xs text-zinc-400">
-                <ShieldCheck className="w-4 h-4 text-emerald-400" />
-                <span>Zero-Card "Pay in Chair" Booking</span>
-              </div>
-            </div>
-
-            {/* Locked CTA Button */}
-            <div className="pt-2 flex flex-col sm:flex-row items-stretch sm:items-center gap-4 w-full sm:w-auto">
-              <button
-                onClick={handleCta}
-                className="btn-gold px-8 py-4 rounded-full text-zinc-950 font-bold text-xs uppercase tracking-[0.25em] flex items-center justify-center gap-2 shadow-[0_4px_25px_rgba(217,119,6,0.35)] cursor-pointer"
-              >
-                BOOK YOUR EXPERIENCE
-              </button>
-
-              <button
-                onClick={() => {
-                  if (soundEnabled) playTactileClick();
-                  document.getElementById("craft")?.scrollIntoView({ behavior: "smooth" });
-                }}
-                className="px-6 py-4 rounded-full border border-zinc-800 bg-zinc-900/60 hover:bg-zinc-850 hover:border-zinc-700 text-zinc-300 font-medium text-xs uppercase tracking-[0.2em] transition-all flex items-center justify-center gap-2 cursor-pointer"
-              >
-                <span>Explore The Craft</span>
-                <ChevronDown className="w-3.5 h-3.5 text-zinc-500" />
-              </button>
-            </div>
+            <span className="font-semibold text-[var(--text-primary)] tabular-nums ml-1">
+              {REVIEWS_CONFIG.aggregateRating.toFixed(1)}
+            </span>
+            <span className="tabular-nums">({REVIEWS_CONFIG.totalReviews}+ Reviews)</span>
           </div>
 
-          {/* Right Locked 1-to-1 Hero Asset with 2.5D Parallax */}
-          <div className="lg:col-span-6 relative flex items-center justify-center">
-            {/* Subtle outer glow frame */}
-            <div className="relative w-full max-w-[480px] aspect-[4/5] rounded-2xl p-1 bg-gradient-to-b from-amber-500/20 via-zinc-800/40 to-transparent shadow-[0_20px_50px_rgba(0,0,0,0.8)]">
-              {/* Inner container with 3D tilt transform */}
-              <div
-                style={{
-                  transform: `perspective(1000px) rotateX(${rotateX}deg) rotateY(${rotateY}deg) translate3d(${translateX}px, ${translateY}px, 0)`,
-                  transition: isHovering ? "transform 0.1s ease-out" : "transform 0.6s cubic-bezier(0.16, 1, 0.3, 1)",
-                }}
-                className="relative w-full h-full rounded-2xl overflow-hidden bg-zinc-950 border border-zinc-800/80 group"
-              >
-                {/* Canonical Locked Image */}
-                <img
-                  src="/images/hero_wooden_razor_shears_locked.jpg"
-                  alt="Atelier straight razor with warm polished wooden handle crossed over vintage barber shears"
-                  className="w-full h-full object-cover object-center filter brightness-95 contrast-105 group-hover:scale-105 transition-transform duration-700 ease-out"
-                  loading="eager"
-                />
+          <div className="flex items-center gap-2">
+            <ShieldCheck className="w-4 h-4 text-emerald-400" />
+            <span>Pay in Chair — No Prepayment Required</span>
+          </div>
 
-                {/* Ambient warm amber gradient overlay */}
-                <div className="absolute inset-0 bg-gradient-to-t from-[#121214] via-transparent to-amber-950/20 pointer-events-none" />
-
-                {/* Floating Studio Badge */}
-                <div className="absolute bottom-6 left-6 right-6 p-4 rounded-xl bg-zinc-900/80 backdrop-blur-md border border-zinc-700/50 shadow-xl flex items-center justify-between pointer-events-none">
-                  <div>
-                    <div className="text-[10px] uppercase tracking-[0.2em] text-amber-400 font-semibold">Master Tooling</div>
-                    <div className="font-serif text-sm font-medium text-zinc-100">Damascus Steel & Olivewood Razor</div>
-                  </div>
-                  <div className="text-right">
-                    <div className="text-[10px] uppercase tracking-[0.2em] text-zinc-500">Service Baseline</div>
-                    <div className="text-xs font-semibold text-zinc-300">Hot Lather & Tonic</div>
-                  </div>
-                </div>
-              </div>
-            </div>
+          <div className="tabular-nums">
+            {SHOP_CONFIG.cityStateZip} • Tue–Fri {SHOP_CONFIG.hours.tuesdayToFriday}
           </div>
         </div>
       </div>
