@@ -18,10 +18,11 @@ export function App() {
   const [selectedService, setSelectedService] = useState<ServiceItem>(SHOP_CONFIG.services[0]);
   
   // Booking Drawer State
-  const [drawerOpen, setDrawerOpen] = useState(false);
-  const [selectedBarber, setSelectedBarber] = useState<BarberMember>(SHOP_CONFIG.barbers[0]);
-  const [selectedDate, setSelectedDate] = useState<Date>(new Date());
-  const [selectedTimeSlot, setSelectedTimeSlot] = useState<string>("10:30 AM");
+  const [appointment, setAppointment] = useState<{
+    barber: BarberMember;
+    date: Date;
+    timeSlot: string;
+  } | null>(null);
 
   const toggleSound = () => {
     setSoundEnabled((prev) => !prev);
@@ -35,10 +36,7 @@ export function App() {
   };
 
   const handleSlotSelect = (barber: BarberMember, date: Date, timeSlot: string) => {
-    setSelectedBarber(barber);
-    setSelectedDate(date);
-    setSelectedTimeSlot(timeSlot);
-    setDrawerOpen(true);
+    setAppointment({ barber, date, timeSlot });
   };
 
   return (
@@ -76,6 +74,7 @@ export function App() {
 
         {/* 5. Real-Time Scheduler & Grouped Time Slots */}
         <SchedulerSection
+          key={selectedService.id}
           soundEnabled={soundEnabled}
           selectedService={selectedService}
           onSlotSelect={handleSlotSelect}
@@ -92,15 +91,14 @@ export function App() {
       <Footer />
 
       {/* Fast Checkout Drawer (Pay in Chair) */}
-      <BookingDrawer
-        isOpen={drawerOpen}
-        onClose={() => setDrawerOpen(false)}
-        service={selectedService}
-        barber={selectedBarber}
-        date={selectedDate}
-        timeSlot={selectedTimeSlot}
-        soundEnabled={soundEnabled}
-      />
+      {appointment && (
+        <BookingDrawer
+          {...appointment}
+          onClose={() => setAppointment(null)}
+          service={selectedService}
+          soundEnabled={soundEnabled}
+        />
+      )}
     </div>
   );
 }

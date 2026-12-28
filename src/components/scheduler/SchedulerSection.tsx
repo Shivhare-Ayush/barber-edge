@@ -1,8 +1,8 @@
-import React, { useState, useMemo } from "react";
+import React, { useState } from "react";
 import { Calendar, User, Clock } from "lucide-react";
 import { SHOP_CONFIG } from "../../config/shop.config";
 import type { ServiceItem, BarberMember } from "../../config/shop.config";
-import { formatShopDate, getDayPillDetails } from "../../lib/timezone";
+import { formatShopDate, shopDayAnchor, shopSlotStart, minutesSinceMidnight } from "../../lib/timezone";
 import { playTactileClick } from "../../lib/sound";
 
 interface SchedulerSectionProps {
@@ -18,8 +18,8 @@ interface TimeSlotCell {
 
 const TIME_WINDOWS: Array<{ label: string; range: string; slots: string[] }> = [
   { label: "Morning", range: "9:00 AM – 12:00 PM", slots: ["9:00 AM", "9:45 AM", "10:30 AM", "11:15 AM"] },
-  { label: "Afternoon", range: "12:00 PM – 4:00 PM", slots: ["12:00 PM", "12:45 PM", "1:30 PM", "2:15 PM"] },
-  { label: "Late Day", range: "3:00 PM – 7:00 PM", slots: ["3:00 PM", "3:45 PM", "4:30 PM", "5:15 PM"] },
+  { label: "Afternoon", range: "12:00 PM – 3:00 PM", slots: ["12:00 PM", "12:45 PM", "1:30 PM", "2:15 PM"] },
+  { label: "Late Day", range: "3:00 PM – 6:00 PM", slots: ["3:00 PM", "3:45 PM", "4:30 PM", "5:15 PM"] },
   { label: "Evening", range: "6:00 PM – 7:00 PM", slots: ["6:00 PM", "6:45 PM"] },
 ];
 
@@ -52,21 +52,37 @@ export const SchedulerSection: React.FC<SchedulerSectionProps> = ({
   const [selectedBarberId, setSelectedBarberId] = useState<string>(SHOP_CONFIG.barbers[0].id);
 
   // Build 7-day rolling shop-timezone calendar
-  const rollingDays = useMemo(() => {
+  const [now] = useState(() => new Date());
+  const [rollingDays] = useState(() => {
     const days: Array<{ date: Date; key: string; dayName: string; dayNumber: string; isToday: boolean; isClosed: boolean }> = [];
-    const now = new Date();
+    const anchor = shopDayAnchor(now);
+    const weekday = new Intl.DateTimeFormat("en-US", { timeZone: SHOP_CONFIG.timeZone, weekday: "short" });
     for (let i = 0; i < 7; i++) {
-      const d = new Date(now.getTime() + i * 86400000);
-      const { dayName, dayNumber, isToday } = getDayPillDetails(d, SHOP_CONFIG.timeZone);
-      const key = new Intl.DateTimeFormat("en-CA", { timeZone: SHOP_CONFIG.timeZone }).format(d);
-      const isClosed = dayName.toLowerCase() === "mon";
-      days.push({ date: d, key, dayName, dayNumber, isToday, isClosed });
+      const date = new Date(anchor.getTime() + i * 86400000);
+      const dayName = weekday.format(date);
+      const dayNumber = String(date.getUTCDate());
+      const key = date.toISOString().slice(0, 10);
+      days.push({ date, key, dayName, dayNumber, isToday: i === 0, isClosed: dayName === "Mon" });
     }
     return days;
-  }, []);
+  });
 
-  const firstOpenDay = rollingDays.find((d) => !d.isClosed)?.key || rollingDays[0].key;
-  const [selectedDateKey, setSelectedDateKey] = useState<string>(firstOpenDay);
+  const withinHours = (day: typeof rollingDays[number], slot: string) => {
+    if (day.isClosed) return false;
+    const { saturday, sunday, tuesdayToFriday } = SHOP_CONFIG.hours;
+    const hours = day.dayName === "Sat" ? saturday : day.dayName === "Sun" ? sunday : tuesdayToFriday;
+    const [open, close] = hours.split(/\s*[–-]\s*/).map(minutesSinceMidnight);
+    const start = minutesSinceMidnight(slot);
+    return start >= open && start + selectedService.durationMinutes <= close &&
+      (!day.isToday || shopSlotStart(day.date, slot) > now);
+  };
+
+  const [selectedDateKey, setSelectedDateKey] = useState(() => {
+    const firstOpenDay = rollingDays.find(day =>
+      TIME_WINDOWS.some(group => group.slots.some(slot => withinHours(day, slot)))
+    );
+    return firstOpenDay?.key ?? rollingDays[0].key;
+  });
   const [selectedSlot, setSelectedSlot] = useState<string | null>(null);
 
   const activeDay = rollingDays.find((d) => d.key === selectedDateKey) || rollingDays[0];
@@ -101,7 +117,7 @@ export const SchedulerSection: React.FC<SchedulerSectionProps> = ({
             Select Your Chair
           </h2>
           <p className="text-[var(--text-muted)] text-sm sm:text-base leading-relaxed tabular-nums">
-            Booking{" "}
+            Demo only. Preview{" "}
             <span className="text-[var(--accent-gold)] font-semibold">{selectedService.name}</span>{" "}
             (${selectedService.price} • {selectedService.durationMinutes} mins). Pay in chair — no card required.
           </p>
@@ -168,9 +184,9 @@ export const SchedulerSection: React.FC<SchedulerSectionProps> = ({
                     disabled={day.isClosed}
                     aria-label={`${day.dayName} ${day.dayNumber}${day.isClosed ? " Closed" : ""}`}
                     onClick={() => handleDateChange(day.key, day.isClosed)}
-                    className={`flex flex-col items-center justify-center p-3 rounded-lg border transition-colors tabular-nums ${
+                    className={`flex flex-col items-center justify-center py-3 sm:px-3 rounded-lg border transition-colors tabular-nums ${
                       day.isClosed
-                        ? "border-[var(--border-subtle)] bg-[var(--bg-surface)]/25 text-zinc-600 cursor-not-allowed opacity-55"
+                        ? "border-[var(--border-subtle)] bg-[var(--bg-surface)]/25 text-zinc-500 cursor-not-allowed"
                         : isSelected
                         ? "border-amber-500/80 bg-amber-500/10 text-white shadow-[0_0_15px_rgba(217,119,6,0.15)] cursor-pointer"
                         : "border-zinc-800 bg-zinc-900/40 text-zinc-500 hover:border-zinc-700 hover:text-zinc-300 cursor-pointer"
@@ -183,7 +199,7 @@ export const SchedulerSection: React.FC<SchedulerSectionProps> = ({
                       {day.dayNumber}
                     </span>
                     {day.isClosed && (
-                      <span className="text-[9px] uppercase tracking-wider mt-0.5">Closed</span>
+                      <span className="text-[9px] uppercase sm:tracking-wider mt-0.5">Closed</span>
                     )}
                   </button>
                 );
@@ -205,7 +221,7 @@ export const SchedulerSection: React.FC<SchedulerSectionProps> = ({
                 </span>
                 <span className="flex items-center gap-1.5">
                   <span className="w-2.5 h-2.5 rounded-sm border border-zinc-800 bg-zinc-950 opacity-50" />
-                  Booked
+                  Unavailable
                 </span>
               </div>
             </div>
@@ -228,7 +244,7 @@ export const SchedulerSection: React.FC<SchedulerSectionProps> = ({
                   <div className="sm:col-span-9 grid grid-cols-2 sm:grid-cols-4 gap-2.5">
                     {windowGroup.slots.map((slot) => {
                       const available =
-                        !activeDay.isClosed &&
+                        withinHours(activeDay, slot) &&
                         isSlotAvailablePreview(
                           activeDay.key,
                           selectedBarberId,
@@ -246,7 +262,7 @@ export const SchedulerSection: React.FC<SchedulerSectionProps> = ({
                           onClick={() => handleTimeClick({ time: slot, available })}
                           className={`py-2.5 px-3 rounded-lg border text-xs font-medium tabular-nums transition-colors ${
                             !available
-                              ? "border-zinc-800/60 bg-zinc-950/50 text-zinc-600 line-through cursor-not-allowed"
+                              ? "border-zinc-800/60 bg-zinc-950/50 text-zinc-500 line-through cursor-not-allowed"
                               : isSlotSelected
                               ? "border-[var(--accent-gold)] bg-[var(--accent-amber)]/20 text-[var(--text-primary)] cursor-pointer"
                               : "border-[var(--border-subtle)] bg-[var(--bg-primary)]/70 text-[var(--text-primary)] hover:border-amber-400 hover:text-amber-300 cursor-pointer"

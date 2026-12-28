@@ -69,12 +69,13 @@ export const TransformationShowcase: React.FC<TransformationShowcaseProps> = ({ 
             {/* Background Layer: AFTER */}
             <div className="absolute inset-0 w-full h-full">
               <img
+                draggable={false}
                 src="https://images.unsplash.com/photo-1622286342621-4bd786c2447c?auto=format&fit=crop&w=1200&q=80"
                 alt="After: Tailored skin taper fade and sculpted beard"
                 className="w-full h-full object-cover object-center"
               />
               <div className="absolute top-4 right-4 px-3 py-1.5 rounded-md bg-[var(--bg-primary)]/85 backdrop-blur-md border border-[var(--accent-amber)]/50 text-[11px] font-semibold tracking-wider text-[var(--accent-gold)] uppercase">
-                After: Sculpted & Tailored
+                After<span className="hidden sm:inline">: Sculpted & Tailored</span>
               </div>
             </div>
 
@@ -86,12 +87,13 @@ export const TransformationShowcase: React.FC<TransformationShowcaseProps> = ({ 
               }}
             >
               <img
+                draggable={false}
                 src="https://images.unsplash.com/photo-1503951914875-452162b0f3f1?auto=format&fit=crop&w=1200&q=80"
                 alt="Before: Overgrown hair and untamed beard"
                 className="w-full h-full object-cover object-center filter grayscale-[30%] brightness-90"
               />
               <div className="absolute top-4 left-4 px-3 py-1.5 rounded-md bg-[var(--bg-primary)]/85 backdrop-blur-md border border-[var(--border-subtle)] text-[11px] font-semibold tracking-wider text-[var(--text-primary)] uppercase">
-                Before: 6 Weeks Growth
+                Before<span className="hidden sm:inline">: 6 Weeks Growth</span>
               </div>
             </div>
 
@@ -121,11 +123,11 @@ export const TransformationShowcase: React.FC<TransformationShowcaseProps> = ({ 
           </div>
 
           <div className="mt-4 flex items-center justify-between text-xs text-[var(--text-muted)] px-2 tabular-nums">
-            <span>← Slide to inspect Before</span>
+            <span>← <span className="hidden sm:inline">Slide to inspect </span>Before</span>
             <span className="text-[var(--accent-amber)] font-medium">
               {Math.round(sliderPos)}% Split
             </span>
-            <span>Slide to inspect After →</span>
+            <span><span className="hidden sm:inline">Slide to inspect </span>After →</span>
           </div>
         </div>
       </div>

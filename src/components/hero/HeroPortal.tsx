@@ -108,7 +108,7 @@ export const HeroPortal: React.FC<HeroPortalProps> = ({ soundEnabled, onBookClic
           <span style={{ color: "var(--accent-gold)" }} aria-hidden="true">
             •
           </span>{" "}
-          <span className="font-display tracking-[0.06em]">STREET LUXE</span>
+          <span className="font-display whitespace-nowrap tracking-[0.06em]">STREET LUXE</span>
         </h1>
 
         {/* Concise Supporting Copy */}
