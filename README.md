@@ -12,7 +12,7 @@ High-conversion boutique barbershop web application built with **Vite + React 19
 ## Local Development
 
 ```bash
-npm install
+npm ci
 npm run dev
 ```
 
@@ -21,18 +21,21 @@ Open `http://localhost:5173`.
 ## Production Build & Free Cloudflare Pages Deploy
 
 ```bash
+npm run lint
 npm run build
 npx wrangler login
-npx wrangler pages project create barber-edge --production-branch main
+npx wrangler whoami
 npx wrangler pages deploy dist --project-name barber-edge
 ```
 
-### Optional: Live Square Credentials
+Check the account before deploying. The existing project uses `main` as the
+production branch. Other branches deploy previews by default. To publish
+an approved local build to [the public demo](https://barber-edge.pages.dev/),
+append `--branch main` to the deploy command. This sets Cloudflare deployment
+metadata without switching Git branches.
 
-```bash
-npx wrangler pages secret put SQUARE_ACCESS_TOKEN --project-name barber-edge
-npx wrangler pages secret put SQUARE_LOCATION_ID --project-name barber-edge
-```
+The scheduler and Pay in Chair flow simulate bookings locally. Use sample
+contact details. The demo sends no messages and requires no Square credentials.
 
 ## Current Status & Pending Frontend Refinements
 

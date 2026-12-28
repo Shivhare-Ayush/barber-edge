@@ -3,11 +3,10 @@ import { X, CheckCircle, Calendar, Clock, User, ShieldCheck, Download } from "lu
 import confetti from "canvas-confetti";
 import type { ServiceItem, BarberMember } from "../../config/shop.config";
 import { SHOP_CONFIG } from "../../config/shop.config";
-import { formatShopDate } from "../../lib/timezone";
+import { formatShopDate, shopSlotStart } from "../../lib/timezone";
 import { playConfirmationSnip, playTactileClick } from "../../lib/sound";
 
 interface BookingDrawerProps {
-  isOpen: boolean;
   onClose: () => void;
   service: ServiceItem;
   barber: BarberMember;
@@ -17,7 +16,6 @@ interface BookingDrawerProps {
 }
 
 export const BookingDrawer: React.FC<BookingDrawerProps> = ({
-  isOpen,
   onClose,
   service,
   barber,
@@ -32,24 +30,17 @@ export const BookingDrawer: React.FC<BookingDrawerProps> = ({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isConfirmed, setIsConfirmed] = useState(false);
 
-  // Reset confirmation state whenever a new slot/date/service is opened
-  useEffect(() => {
-    if (isOpen) {
-      setIsConfirmed(false);
-      setErrorMsg(null);
-    }
-  }, [isOpen, timeSlot, date, service.id, barber.id]);
+  const timer = React.useRef<number | undefined>(undefined);
+
+  useEffect(() => () => window.clearTimeout(timer.current), []);
 
   useEffect(() => {
-    if (!isOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [isOpen, onClose]);
-
-  if (!isOpen) return null;
+  }, [onClose]);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -60,8 +51,8 @@ export const BookingDrawer: React.FC<BookingDrawerProps> = ({
       setErrorMsg("Please enter your full name so your barber knows who to expect.");
       return;
     }
-    if (digits.length < 10) {
-      setErrorMsg("Please enter a valid 10-digit mobile number for SMS confirmation.");
+    if (!/^1?\d{10}$/.test(digits)) {
+      setErrorMsg("Please enter a valid 10-digit mobile number for this preview.");
       return;
     }
 
@@ -69,7 +60,7 @@ export const BookingDrawer: React.FC<BookingDrawerProps> = ({
     setIsSubmitting(true);
     if (soundEnabled) playTactileClick();
 
-    setTimeout(() => {
+    timer.current = window.setTimeout(() => {
       setIsSubmitting(false);
       setIsConfirmed(true);
       if (soundEnabled) playConfirmationSnip();
@@ -86,18 +77,26 @@ export const BookingDrawer: React.FC<BookingDrawerProps> = ({
   };
 
   const downloadIcs = () => {
-    const title = `${service.name} @ ${SHOP_CONFIG.name}`;
-    const description = `Appointment with ${barber.name} at ${SHOP_CONFIG.name} (${SHOP_CONFIG.address}). Total: $${service.price} (Pay in chair).`;
-    const icsContent = `BEGIN:VCALENDAR
-VERSION:2.0
-PRODID:-//Atelier & Blade//Barber Booking//EN
-BEGIN:VEVENT
-SUMMARY:${title}
-DESCRIPTION:${description}
-LOCATION:${SHOP_CONFIG.address}, ${SHOP_CONFIG.cityStateZip}
-STATUS:CONFIRMED
-END:VEVENT
-END:VCALENDAR`;
+    const start = shopSlotStart(date, timeSlot);
+    const stamp = (value: Date) => value.toISOString().replace(/[-:]/g, "").slice(0, 15) + "Z";
+    const escapeText = (value: string) => value.replace(/[\\,;]/g, "\\$&").replace(/\r?\n/g, "\\n");
+    const icsContent = [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "PRODID:-//Atelier & Blade//Barber Booking//EN",
+      "BEGIN:VEVENT",
+      "UID:" + crypto.randomUUID() + "@barber-edge.pages.dev",
+      "DTSTAMP:" + stamp(new Date()),
+      "DTSTART:" + stamp(start),
+      "DURATION:PT" + service.durationMinutes + "M",
+      "SUMMARY:Preview - " + escapeText(service.name + " @ " + SHOP_CONFIG.name),
+      "DESCRIPTION:" + escapeText(barber.name) + " - $" + service.price + " (Pay in chair). Demo only.",
+      "LOCATION:" + escapeText(SHOP_CONFIG.address + ", " + SHOP_CONFIG.cityStateZip),
+      "STATUS:TENTATIVE",
+      "END:VEVENT",
+      "END:VCALENDAR",
+      "",
+    ].join("\r\n");
 
     const blob = new Blob([icsContent], { type: "text/calendar;charset=utf-8" });
     const url = URL.createObjectURL(blob);
@@ -114,7 +113,7 @@ END:VCALENDAR`;
     <div
       role="dialog"
       aria-modal="true"
-      aria-label={isConfirmed ? "Appointment Confirmed" : "Confirm Your Chair"}
+      aria-label={isConfirmed ? "Booking Preview" : "Preview Your Booking"}
       onClick={onClose}
       className="fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
     >
@@ -125,7 +124,7 @@ END:VCALENDAR`;
         <div className="flex items-center justify-between pb-4 border-b border-[var(--border-subtle)]">
           <div>
             <h3 className="font-serif text-2xl font-bold text-[var(--text-primary)]">
-              {isConfirmed ? "Appointment Locked" : "Confirm Your Chair"}
+              {isConfirmed ? "Booking Preview" : "Preview Your Booking"}
             </h3>
           </div>
           <button
@@ -146,10 +145,10 @@ END:VCALENDAR`;
 
             <div className="space-y-2">
               <h4 className="font-serif text-2xl font-bold text-[var(--text-primary)]">
-                You're in the Chair, {name.trim()}
+                Preview complete, {name.trim()}
               </h4>
               <p className="text-xs text-[var(--text-muted)] max-w-sm mx-auto leading-relaxed">
-                Preview confirmation for <span className="text-[var(--text-primary)] tabular-nums">{phone}</span>. Live SMS notifications activate once Square is connected.
+                Preview confirmation for <span className="text-[var(--text-primary)] tabular-nums">{phone}</span>. No appointment was booked or message sent.
               </p>
             </div>
 
@@ -194,7 +193,7 @@ END:VCALENDAR`;
             </div>
           </div>
         ) : (
-          <form onSubmit={handleSubmit} noValidate className="space-y-5">
+          <form onSubmit={handleSubmit} className="space-y-5">
             <div className="p-3.5 rounded-xl bg-[var(--bg-primary)] border border-[var(--border-subtle)] space-y-1.5 text-xs tabular-nums">
               <div className="flex items-center justify-between">
                 <span className="font-serif font-bold text-sm text-[var(--text-primary)]">{service.name}</span>
@@ -242,7 +241,7 @@ END:VCALENDAR`;
 
               <div>
                 <label htmlFor="booking-phone" className="block text-xs uppercase tracking-wider text-[var(--text-muted)] mb-1">
-                  Mobile Number (For SMS Confirmation) *
+                  Mobile Number (Demo Only) *
                 </label>
                 <input
                   id="booking-phone"
@@ -257,7 +256,7 @@ END:VCALENDAR`;
 
               <div>
                 <label htmlFor="booking-email" className="block text-xs uppercase tracking-wider text-[var(--text-muted)] mb-1">
-                  Email (Optional for Calendar Invite)
+                  Email (Optional)
                 </label>
                 <input
                   id="booking-email"
@@ -280,9 +279,9 @@ END:VCALENDAR`;
             <button
               type="submit"
               disabled={isSubmitting}
-              className="btn-gold w-full py-4 rounded-xl font-bold text-xs uppercase tracking-[0.2em] flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+              className="btn-gold w-full py-4 rounded-xl font-bold text-xs uppercase tracking-wider sm:tracking-[0.2em] flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              {isSubmitting ? "Locking Your Chair..." : `Confirm Booking ($${service.price} • Pay in Chair)`}
+              {isSubmitting ? "Preparing Preview..." : `Preview Booking ($${service.price} • Pay in Chair)`}
             </button>
           </form>
         )}

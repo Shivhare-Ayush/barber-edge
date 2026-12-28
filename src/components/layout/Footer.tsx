@@ -3,6 +3,7 @@ import { Scissors, Phone, MapPin, ArrowUp } from "lucide-react";
 import { SHOP_CONFIG } from "../../config/shop.config";
 
 export const Footer: React.FC = () => {
+  const [year] = React.useState(() => new Date().getFullYear());
   const scrollToTop = () => {
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
@@ -88,7 +89,7 @@ export const Footer: React.FC = () => {
         {/* Bottom Bar */}
         <div className="pt-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-zinc-500 text-[11px]">
           <div>
-            © {new Date().getFullYear()} {SHOP_CONFIG.name}. All rights reserved.
+            © {year} {SHOP_CONFIG.name}. All rights reserved.
           </div>
           <button
             type="button"

@@ -33,18 +33,19 @@ export function formatShopDate(date: Date, timeZone: string = SHOP_CONFIG.timeZo
   }
 }
 
-/**
- * Format single day pill (e.g. "Wed", "15")
- */
-export function getDayPillDetails(date: Date, timeZone: string = SHOP_CONFIG.timeZone): { dayName: string; dayNumber: string; isToday: boolean } {
-  const now = new Date();
-  const isToday =
-    date.getDate() === now.getDate() &&
-    date.getMonth() === now.getMonth() &&
-    date.getFullYear() === now.getFullYear();
+// Anchor each Chicago calendar day at UTC noon, away from DST transitions.
+export function shopDayAnchor(now: Date): Date {
+  const day = new Intl.DateTimeFormat("sv-SE", { timeZone: SHOP_CONFIG.timeZone }).format(now);
+  return new Date(day + "T12:00:00Z");
+}
 
-  const dayName = new Intl.DateTimeFormat("en-US", { timeZone, weekday: "short" }).format(date);
-  const dayNumber = new Intl.DateTimeFormat("en-US", { timeZone, day: "numeric" }).format(date);
+export function minutesSinceMidnight(slot: string): number {
+  const [hour, minute, period] = slot.split(/[:\s]+/);
+  return (Number(hour) % 12 + (period === "PM" ? 12 : 0)) * 60 + Number(minute);
+}
 
-  return { dayName, dayNumber, isToday };
+// All preview slots occur after the Chicago clock change on transition days.
+export function shopSlotStart(day: Date, slot: string): Date {
+  const anchorMinutes = minutesSinceMidnight(formatShopTime(day.toISOString()));
+  return new Date(day.getTime() + (minutesSinceMidnight(slot) - anchorMinutes) * 60000);
 }
